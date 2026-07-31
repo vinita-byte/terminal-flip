@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal Flip — macOS / zsh cheat sheet</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2430;
+    --border:#2a3441; --text:#e6edf3; --muted:#8b98a5;
+    --accent:#39d353; --accent2:#58a6ff; --amber:#f0b429;
+    --mono:"SF Mono",ui-monospace,Menlo,Monaco,"Cascadia Code",monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}
+  header{padding:22px 20px 10px;text-align:center}
+  h1{margin:0;font-size:22px;font-family:var(--mono)}
+  h1 .prompt{color:var(--accent)}
+  .sub{color:var(--muted);font-size:13px;margin-top:4px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;
+    align-items:center;padding:12px 16px;position:sticky;top:0;z-index:5;
+    background:linear-gradient(var(--bg),var(--bg) 70%,transparent)}
+  select,button,input{font:inherit;color:var(--text);background:var(--panel);
+    border:1px solid var(--border);border-radius:8px;padding:8px 12px;cursor:pointer}
+  input{cursor:text;min-width:180px}
+  button:hover,select:hover{border-color:var(--accent2)}
+  button.on{background:var(--accent);color:#04260c;border-color:var(--accent);font-weight:600}
+  .count{color:var(--muted);font-size:12px;font-family:var(--mono)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
+    gap:14px;padding:16px;max-width:1200px;margin:0 auto}
+  .card{background:transparent;height:150px;perspective:1000px;cursor:pointer}
+  .inner{position:relative;width:100%;height:100%;transition:transform .5s;
+    transform-style:preserve-3d}
+  .card.flipped .inner{transform:rotateY(180deg)}
+  .face{position:absolute;inset:0;backface-visibility:hidden;border-radius:12px;
+    border:1px solid var(--border);padding:16px;display:flex;flex-direction:column;
+    justify-content:center;overflow:hidden}
+  .front{background:var(--panel);align-items:center;text-align:center}
+  .front code{font-family:var(--mono);font-size:18px;color:var(--accent);
+    word-break:break-word}
+  .front .cat{position:absolute;top:10px;left:12px;font-size:10px;color:var(--muted);
+    text-transform:uppercase;letter-spacing:.5px}
+  .front .hint{position:absolute;bottom:10px;color:var(--muted);font-size:10px}
+  .back{background:var(--panel2);transform:rotateY(180deg)}
+  .back code{font-family:var(--mono);font-size:13px;color:var(--accent2);
+    display:block;margin-bottom:8px;word-break:break-word}
+  .back .desc{font-size:14px;line-height:1.4}
+  .speak{position:absolute;top:8px;right:8px;padding:4px 8px;font-size:14px;
+    line-height:1;background:rgba(0,0,0,.25);border:1px solid var(--border)}
+  .speak:hover{border-color:var(--amber)}
+  .empty{text-align:center;color:var(--muted);padding:40px}
+  footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
+  kbd{font-family:var(--mono);background:var(--panel);border:1px solid var(--border);
+    border-radius:4px;padding:1px 5px;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="prompt">➜</span> Terminal Flip</h1>
+  <div class="sub">macOS / zsh cheat sheet — tap a card to flip, 🔊 to hear it</div>
+</header>
+
+<div class="toolbar">
+  <select id="cat"></select>
+  <input id="search" type="search" placeholder="filter commands…" autocomplete="off">
+  <button id="voiceToggle" class="on" title="Speak automatically when a card flips">🔊 Auto-speak: on</button>
+  <button id="shuffle">🔀 Shuffle</button>
+  <span class="count" id="count"></span>
+</div>
+
+<div class="grid" id="grid"></div>
+<footer>Click any card to flip · <kbd>🔊</kbd> reads it aloud · voice uses your browser's built-in speech</footer>
+
+<script>
+// [command, description, category]
+const DATA = [
+["pwd","Print the full path of the folder you're currently in","Navigation"],
+["ls","List files and folders in the current directory","Navigation"],
+["ls -l","List with details (permissions, size, date)","Navigation"],
+["ls -a","List all, including hidden files (names starting with a dot)","Navigation"],
+["ls -la","Long format plus hidden files — the one you'll use most","Navigation"],
+["cd <folder>","Change into a folder","Navigation"],
+["cd ..","Go up one level","Navigation"],
+["cd ~","Go to your home folder","Navigation"],
+["cd -","Jump back to the previous folder you were in","Navigation"],
+["open .","Open the current folder in Finder (macOS only)","Navigation"],
+
+["mkdir <name>","Make a new folder","Files & Folders"],
+["mkdir -p a/b/c","Make nested folders in one go","Files & Folders"],
+["touch <file>","Create an empty file, or update its timestamp","Files & Folders"],
+["cp <src> <dest>","Copy a file","Files & Folders"],
+["cp -r <src> <dest>","Copy a folder and everything inside it","Files & Folders"],
+["mv <src> <dest>","Move or rename a file or folder","Files & Folders"],
+["rm <file>","Delete a file — no trash, it's gone","Files & Folders"],
+["rm -r <folder>","Delete a folder and its contents","Files & Folders"],
+["rm -rf <folder>","Force-delete with no prompts — dangerous, double-check the path","Files & Folders"],
+["ln -s <target> <link>","Create a symbolic link (shortcut)","Files & Folders"],
+
+["cat <file>","Print the whole file to the screen","Looking Inside Files"],
+["less <file>","Scroll through a file page by page (press q to quit)","Looking Inside Files"],
+["head <file>","Show the first 10 lines","Looking Inside Files"],
+["head -n 20 <file>","Show the first 20 lines","Looking Inside Files"],
+["tail <file>","Show the last 10 lines","Looking Inside Files"],
+["tail -f <file>","Follow a file live as it grows — great for logs","Looking Inside Files"],
+["wc -l <file>","Count the number of lines in a file","Looking Inside Files"],
+["diff <file1> <file2>","Show differences between two files","Looking Inside Files"],
+
+["find . -name \"*.py\"","Find all .py files under the current folder","Finding Things"],
+["grep \"text\" <file>","Search for text inside a file","Finding Things"],
+["grep -r \"text\" .","Search recursively through every file in this folder","Finding Things"],
+["grep -i \"text\" <file>","Case-insensitive search","Finding Things"],
+["grep -n \"text\" <file>","Show line numbers with matches","Finding Things"],
+["which <command>","Show the path of a command — is it installed?","Finding Things"],
+["mdfind <query>","Spotlight search from the terminal (macOS only)","Finding Things"],
+
+["command1 | command2","Send output of one command into another","Pipes & Redirects"],
+["ls -l | grep \".py\"","List files, then filter for .py","Pipes & Redirects"],
+["command > file.txt","Save output to a file (overwrites)","Pipes & Redirects"],
+["command >> file.txt","Append output to a file","Pipes & Redirects"],
+["command 2> errors.txt","Redirect error messages to a file","Pipes & Redirects"],
+["echo \"text\"","Print text — useful in scripts or with >>","Pipes & Redirects"],
+
+["chmod +x <file>","Make a file executable (e.g. a shell script)","Permissions"],
+["chmod 755 <file>","Set specific permissions — owner full, others read and run","Permissions"],
+["chown <user> <file>","Change who owns a file (often needs sudo)","Permissions"],
+["sudo <command>","Run a command as administrator — asks for your password","Permissions"],
+
+["top","Live view of running processes and CPU or memory use","Processes"],
+["ps aux","Snapshot list of all running processes","Processes"],
+["ps aux | grep python","Find running Python processes","Processes"],
+["kill <PID>","Stop a process by its ID","Processes"],
+["kill -9 <PID>","Force-kill a stuck process","Processes"],
+["Ctrl + C","Stop the command currently running in the terminal","Processes"],
+["Ctrl + Z","Pause the current command — resume with fg","Processes"],
+
+["brew install <package>","Install a tool, e.g. brew install python","Homebrew"],
+["brew uninstall <package>","Remove a tool","Homebrew"],
+["brew update","Update Homebrew itself","Homebrew"],
+["brew upgrade","Upgrade all installed packages","Homebrew"],
+["brew list","List everything you've installed","Homebrew"],
+["brew search <name>","Search for a package","Homebrew"],
+["brew doctor","Diagnose Homebrew issues","Homebrew"],
+
+["git init","Start tracking a project with Git","Git"],
+["git clone <url>","Download a repo from GitHub","Git"],
+["git status","See what's changed","Git"],
+["git add <file>","Stage a file for commit — git add . stages everything","Git"],
+["git commit -m \"message\"","Save a snapshot with a message","Git"],
+["git push","Upload your commits to GitHub","Git"],
+["git pull","Download the latest changes from GitHub","Git"],
+["git branch","List branches","Git"],
+["git checkout -b <name>","Create and switch to a new branch","Git"],
+["git log --oneline","See commit history, compact","Git"],
+["git diff","See exactly what you changed","Git"],
+
+["python3 --version","Check your Python version","Python & venv"],
+["python3 -m venv <name>","Create a virtual environment (isolated packages)","Python & venv"],
+["source <name>/bin/activate","Activate the environment (macOS/zsh)","Python & venv"],
+["deactivate","Exit the virtual environment","Python & venv"],
+["pip install <package>","Install a Python package","Python & venv"],
+["pip install -r requirements.txt","Install everything a project needs","Python & venv"],
+["pip freeze > requirements.txt","Save your current packages to a file","Python & venv"],
+["pip list","List installed packages","Python & venv"],
+
+["df -h","Show free disk space (human-readable)","System & Disk"],
+["du -sh <folder>","Show the total size of a folder","System & Disk"],
+["whoami","Print your username","System & Disk"],
+["date","Show current date and time","System & Disk"],
+["uname -a","Show system / OS info","System & Disk"],
+["sysctl -n machdep.cpu.brand_string","Show your exact chip, e.g. Apple M-series","System & Disk"],
+
+["ping <host>","Test if a server is reachable, e.g. ping google.com","Networking"],
+["curl <url>","Fetch a URL's raw content","Networking"],
+["curl -O <url>","Download a file from a URL","Networking"],
+["ifconfig","Show your network interfaces / IP","Networking"],
+["lsof -i :<port>","See what's using a port, e.g. lsof -i :3000","Networking"],
+
+["open <file>","Open a file in its default app","macOS Handy"],
+["open <url>","Open a URL in your browser","macOS Handy"],
+["pbcopy < <file>","Copy a file's contents to the clipboard","macOS Handy"],
+["pbpaste","Paste clipboard contents into the terminal","macOS Handy"],
+["caffeinate","Keep your Mac awake while a task runs","macOS Handy"],
+["say \"hello\"","Make your Mac speak text out loud","macOS Handy"],
+
+["clear","Clear the screen (or Ctrl + L)","Shortcuts & Housekeeping"],
+["history","Show your recent commands","Shortcuts & Housekeeping"],
+["!!","Re-run the last command","Shortcuts & Housekeeping"],
+["sudo !!","Re-run the last command with sudo","Shortcuts & Housekeeping"],
+["Ctrl + R","Search backwards through command history","Shortcuts & Housekeeping"],
+["Tab","Auto-complete a file or folder name","Shortcuts & Housekeeping"],
+["Up / Down arrows","Cycle through previous commands","Shortcuts & Housekeeping"],
+["man <command>","Open the manual for any command (press q to quit)","Shortcuts & Housekeeping"],
+["<command> --help","Quick help for most commands","Shortcuts & Housekeeping"],
+["exit","Close the terminal session","Shortcuts & Housekeeping"],
+];
+
+const grid = document.getElementById('grid');
+const catSel = document.getElementById('cat');
+const search = document.getElementById('search');
+const countEl = document.getElementById('count');
+const voiceBtn = document.getElementById('voiceToggle');
+let autoSpeak = true;
+let cards = DATA.slice();
+
+// category dropdown
+const cats = [...new Set(DATA.map(d=>d[2]))];
+catSel.innerHTML = '<option value="">All categories</option>' +
+  cats.map(c=>`<option value="${c}">${c}</option>`).join('');
+
+function speak(cmd, desc){
+  if(!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  // strip placeholder brackets so it reads naturally
+  const spoken = cmd.replace(/[<>]/g,' ').replace(/\s+/g,' ').trim();
+  const u = new SpeechSynthesisUtterance(spoken + '. ' + desc);
+  u.rate = 0.95;
+  speechSynthesis.speak(u);
+}
+
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function render(){
+  const cat = catSel.value;
+  const q = search.value.trim().toLowerCase();
+  const list = cards.filter(d=>
+    (!cat || d[2]===cat) &&
+    (!q || d[0].toLowerCase().includes(q) || d[1].toLowerCase().includes(q))
+  );
+  countEl.textContent = list.length + ' cards';
+  if(!list.length){ grid.innerHTML = '<div class="empty">No commands match.</div>'; return; }
+  grid.innerHTML = list.map(d=>`
+    <div class="card">
+      <div class="inner">
+        <div class="face front">
+          <span class="cat">${esc(d[2])}</span>
+          <button class="speak" title="Speak">🔊</button>
+          <code>${esc(d[0])}</code>
+          <span class="hint">tap to flip</span>
+        </div>
+        <div class="face back">
+          <button class="speak" title="Speak">🔊</button>
+          <code>${esc(d[0])}</code>
+          <div class="desc">${esc(d[1])}</div>
+        </div>
+      </div>
+    </div>`).join('');
+  // wire events (store data on nodes by index into filtered list)
+  [...grid.querySelectorAll('.card')].forEach((el,i)=>{
+    const d = list[i];
+    el.addEventListener('click',()=>{
+      const nowFlipped = el.classList.toggle('flipped');
+      if(nowFlipped && autoSpeak) speak(d[0], d[1]);
+    });
+    el.querySelectorAll('.speak').forEach(b=>{
+      b.addEventListener('click',e=>{ e.stopPropagation(); speak(d[0], d[1]); });
+    });
+  });
+}
+
+function shuffle(){
+  for(let i=cards.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [cards[i],cards[j]]=[cards[j],cards[i]];
+  }
+  render();
+}
+
+catSel.addEventListener('change',render);
+search.addEventListener('input',render);
+document.getElementById('shuffle').addEventListener('click',shuffle);
+voiceBtn.addEventListener('click',()=>{
+  autoSpeak=!autoSpeak;
+  voiceBtn.classList.toggle('on',autoSpeak);
+  voiceBtn.textContent = autoSpeak ? '🔊 Auto-speak: on' : '🔇 Auto-speak: off';
+  if(!autoSpeak) speechSynthesis.cancel();
+});
+
+render();
+</script>
+</body>
+</html>
